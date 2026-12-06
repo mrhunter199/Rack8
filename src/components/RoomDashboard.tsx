@@ -40,6 +40,7 @@ interface RoomDashboardProps {
   roomPin: string;
   hasWriteAccess: boolean;
   syncStatus: SyncStatus;
+  localSyncReason?: string;
   timeframe: Timeframe;
   analytics: RoomAnalytics;
   lastSavedFeedback: LastSavedMatchFeedback | null;
@@ -60,6 +61,7 @@ export const RoomDashboard: React.FC<RoomDashboardProps> = ({
   roomPin,
   hasWriteAccess,
   syncStatus,
+  localSyncReason,
   timeframe,
   analytics,
   lastSavedFeedback,
@@ -135,7 +137,10 @@ export const RoomDashboard: React.FC<RoomDashboardProps> = ({
       return (
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57635E] dark:text-[#9EB0A8]">
           <Cloud className="w-3.5 h-3.5 shrink-0" />
-          <span>{t.room.syncLocalDemo}</span>
+          <span>
+            {t.room.syncLocalDemo}
+            {roomCode !== 'BREAK-08' && localSyncReason ? ` (${localSyncReason})` : ''}
+          </span>
         </span>
       );
     }

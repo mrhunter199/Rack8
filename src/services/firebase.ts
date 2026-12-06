@@ -9,7 +9,11 @@ import {
   persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
-import { firebaseConfig, isFirebaseConfigured } from '../config/firebaseConfig';
+import {
+  firebaseConfig,
+  isFirebaseConfigured,
+  missingFirebaseEnvKeys,
+} from '../config/firebaseConfig';
 
 export enum OperationType {
   CREATE = 'create',
@@ -135,6 +139,7 @@ export interface FirebaseBootResult {
   backend: 'firebase' | 'local';
   user: User | null;
   fallbackReason?: FirebaseFallbackReason;
+  errorCode?: string;
 }
 
 let bootPromise: Promise<FirebaseBootResult> | null = null;
@@ -190,7 +195,15 @@ export function ensureFirebaseReady(forceRetry = false): Promise<FirebaseBootRes
   const attemptId = ++bootAttemptId;
   bootPromise = (async (): Promise<FirebaseBootResult> => {
     if (!isFirebaseConfigured || !db || !auth) {
-      return { backend: 'local', user: null, fallbackReason: 'not_configured' };
+      return {
+        backend: 'local',
+        user: null,
+        fallbackReason: 'not_configured',
+        errorCode:
+          missingFirebaseEnvKeys.length > 0
+            ? missingFirebaseEnvKeys.join(', ')
+            : 'firebase_init_failed',
+      };
     }
 
     // Run startup connection check in parallel without blocking boot
@@ -224,12 +237,15 @@ export function ensureFirebaseReady(forceRetry = false): Promise<FirebaseBootRes
       return { backend: 'firebase', user: cred.user };
     } catch (error: unknown) {
       const fallbackReason = classifyAuthError(error);
-      console.error('Firebase Anonymous Auth failed:', fallbackReason, error);
+      const rawCode = String((error as { code?: string })?.code || '');
+      const errorCode =
+        rawCode || (error instanceof Error ? error.message.slice(0, 80) : 'auth_error');
+      console.error('Firebase Anonymous Auth failed:', fallbackReason, errorCode, error);
       // Allow subsequent retries when transient network failure occurred
       if (fallbackReason === 'offline_no_auth' && bootAttemptId === attemptId) {
         bootPromise = null;
       }
-      return { backend: 'local', user: null, fallbackReason };
+      return { backend: 'local', user: null, fallbackReason, errorCode };
     }
   })();
 

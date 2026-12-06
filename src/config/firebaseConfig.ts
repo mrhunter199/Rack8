@@ -39,11 +39,16 @@ const PLACEHOLDER_VALUES = new Set([
   'YOUR_APP_ID',
 ]);
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-    firebaseConfig.projectId &&
-    firebaseConfig.appId &&
-    !PLACEHOLDER_VALUES.has(firebaseConfig.projectId) &&
-    !PLACEHOLDER_VALUES.has(firebaseConfig.apiKey) &&
-    !PLACEHOLDER_VALUES.has(firebaseConfig.appId)
-);
+export const missingFirebaseEnvKeys: string[] = [
+  ...(!firebaseConfig.apiKey || PLACEHOLDER_VALUES.has(firebaseConfig.apiKey)
+    ? ['VITE_FIREBASE_API_KEY']
+    : []),
+  ...(!firebaseConfig.projectId || PLACEHOLDER_VALUES.has(firebaseConfig.projectId)
+    ? ['VITE_FIREBASE_PROJECT_ID']
+    : []),
+  ...(!firebaseConfig.appId || PLACEHOLDER_VALUES.has(firebaseConfig.appId)
+    ? ['VITE_FIREBASE_APP_ID']
+    : []),
+];
+
+export const isFirebaseConfigured = missingFirebaseEnvKeys.length === 0;

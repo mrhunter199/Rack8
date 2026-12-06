@@ -22,6 +22,7 @@ interface StartScreenProps {
   lang: Language;
   backend: StorageBackend;
   fallbackReason?: FirebaseFallbackReason;
+  fallbackCode?: string;
   recentRooms: RecentRoom[];
   globalStats: GlobalStats;
   onCreateRoom: (code: string, pin: string) => Promise<void>;
@@ -38,6 +39,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   lang,
   backend,
   fallbackReason,
+  fallbackCode,
   recentRooms,
   globalStats,
   onCreateRoom,
@@ -318,6 +320,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
                   : fallbackReason === 'anonymous_auth_disabled'
                     ? t.start.localModeAuthDisabled
                     : t.start.localModeNote}
+              {fallbackCode ? ` (${fallbackCode})` : ''}
             </p>
           )}
         </section>

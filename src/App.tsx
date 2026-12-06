@@ -81,6 +81,7 @@ export default function App() {
   const [fallbackReason, setFallbackReason] = useState<FirebaseFallbackReason | undefined>(
     undefined
   );
+  const [fallbackCode, setFallbackCode] = useState<string | undefined>(undefined);
 
   // Active room state
   const [activeRoom, setActiveRoom] = useState<RoomInfo | null>(null);
@@ -192,6 +193,7 @@ export default function App() {
       if (cancelled) return;
       setDefaultBackend(boot.backend);
       setFallbackReason(boot.fallbackReason);
+      setFallbackCode(boot.errorCode);
 
       const params = new URLSearchParams(window.location.search);
       const rawRoom = params.get('room');
@@ -251,6 +253,7 @@ export default function App() {
       if (cancelled) return;
       setDefaultBackend(boot.backend);
       setFallbackReason(boot.fallbackReason);
+      setFallbackCode(boot.errorCode);
     });
     return () => {
       cancelled = true;
@@ -551,6 +554,7 @@ export default function App() {
             lang={lang}
             backend={defaultBackend}
             fallbackReason={fallbackReason}
+            fallbackCode={fallbackCode}
             recentRooms={recentRooms}
             globalStats={globalStats}
             onCreateRoom={handleCreateRoom}
@@ -568,6 +572,7 @@ export default function App() {
           roomPin={unlockedPin || ''}
           hasWriteAccess={hasWriteAccess}
           syncStatus={syncStatus}
+          localSyncReason={activeBackend === 'local' ? fallbackCode : undefined}
           timeframe={timeframe}
           analytics={analytics}
           lastSavedFeedback={lastSavedFeedback}
