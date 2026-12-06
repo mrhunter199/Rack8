@@ -206,6 +206,11 @@ export interface TranslationDict {
     iosGuideStep2: string;
     close: string;
   };
+  pwaUpdate: {
+    title: string;
+    action: string;
+    dismiss: string;
+  };
   rulesModal: {
     title: string;
     subtitle: string;
@@ -454,6 +459,11 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       iosGuideStep1: '1. Tippe in Safari unten auf das Teilen-Symbol.',
       iosGuideStep2: '2. Wähle „Zum Home-Bildschirm“ aus.',
       close: 'Schließen',
+    },
+    pwaUpdate: {
+      title: 'Neue Version verfügbar',
+      action: 'Aktualisieren',
+      dismiss: 'Später',
     },
     rulesModal: {
       title: '8-Ball Regelwerk',
@@ -742,6 +752,11 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       iosGuideStep1: '1. Tap the Share button in the Safari toolbar.',
       iosGuideStep2: '2. Scroll down and tap "Add to Home Screen".',
       close: 'Close',
+    },
+    pwaUpdate: {
+      title: 'New version available',
+      action: 'Update',
+      dismiss: 'Later',
     },
     rulesModal: {
       title: '8-Ball Rules',

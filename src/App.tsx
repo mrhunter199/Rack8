@@ -55,6 +55,7 @@ import { PlayerDetailModal } from './components/PlayerDetailModal';
 import { RulesModal } from './components/RulesModal';
 import { UnlockPinModal } from './components/UnlockPinModal';
 import { RoomMenuModal } from './components/RoomMenuModal';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -641,6 +642,7 @@ export default function App() {
           onClose={() => setShowRoomMenu(false)}
         />
       )}
+      <PwaUpdatePrompt t={t} />
     </div>
   );
 }
