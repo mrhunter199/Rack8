@@ -7,6 +7,8 @@ interface PwaUpdatePromptProps {
   t: TranslationDict;
 }
 
+const UPDATE_CHECK_INTERVAL_MS = 3 * 60 * 1000;
+
 export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ t }) => {
   const [needRefresh, setNeedRefresh] = useState(false);
   const [updating, setUpdating] = useState(false);
@@ -17,7 +19,7 @@ export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ t }) => {
       return;
     }
 
-    let cleanupVisibility: (() => void) | undefined;
+    let cleanupListeners: (() => void) | undefined;
 
     const updateSW = registerSW({
       immediate: true,
@@ -26,14 +28,44 @@ export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ t }) => {
       },
       onRegisteredSW(_swUrl, registration) {
         if (!registration) return;
-        const onVisibilityChange = () => {
-          if (document.visibilityState === 'visible') {
-            void registration.update();
+
+        const checkForUpdate = () => {
+          if (registration.waiting) {
+            setNeedRefresh(true);
+            return;
+          }
+          if (navigator.onLine) {
+            void registration.update().catch(() => {
+              // Ignore transient offline/network errors during update check
+            });
           }
         };
+
+        // Check right away on launch
+        checkForUpdate();
+
+        const onVisibilityChange = () => {
+          if (document.visibilityState === 'visible') {
+            checkForUpdate();
+          }
+        };
+
+        const onOnline = () => {
+          checkForUpdate();
+        };
+
         document.addEventListener('visibilitychange', onVisibilityChange);
-        cleanupVisibility = () => {
+        window.addEventListener('online', onOnline);
+        const intervalId = window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            checkForUpdate();
+          }
+        }, UPDATE_CHECK_INTERVAL_MS);
+
+        cleanupListeners = () => {
           document.removeEventListener('visibilitychange', onVisibilityChange);
+          window.removeEventListener('online', onOnline);
+          window.clearInterval(intervalId);
         };
       },
     });
@@ -41,7 +73,7 @@ export const PwaUpdatePrompt: React.FC<PwaUpdatePromptProps> = ({ t }) => {
     updateSwRef.current = updateSW;
 
     return () => {
-      cleanupVisibility?.();
+      cleanupListeners?.();
     };
   }, []);
 
