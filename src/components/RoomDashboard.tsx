@@ -191,8 +191,9 @@ export const RoomDashboard: React.FC<RoomDashboardProps> = ({
       ) : (
         <div className="club-card rounded-2xl divide-y divide-[#EAE6DA] dark:divide-[#B6D6C6]/10 overflow-hidden">
           {analytics.leaderboard.map((player, index) => {
+            const isUnranked = player.matchesPlayed === 0;
             const rank = index + 1;
-            const isLeader = rank === 1 && player.matchesPlayed > 0;
+            const isLeader = !isUnranked && rank === 1;
             const deltaText =
               player.eloDeltaNet > 0
                 ? `+${player.eloDeltaNet}`
@@ -207,6 +208,8 @@ export const RoomDashboard: React.FC<RoomDashboardProps> = ({
                 className={`w-full min-h-[66px] px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                   isLeader
                     ? 'bg-[#C89D54]/[0.06] dark:bg-[#C89D54]/[0.07] hover:bg-[#C89D54]/[0.11] dark:hover:bg-[#C89D54]/[0.11]'
+                    : isUnranked
+                    ? 'opacity-75 hover:opacity-100 hover:bg-[#F5F4EF]/85 dark:hover:bg-white/[0.03]'
                     : 'hover:bg-[#F5F4EF]/85 dark:hover:bg-white/[0.03] active:bg-[#ECE9DF] dark:active:bg-white/[0.05]'
                 }`}
               >
@@ -218,60 +221,77 @@ export const RoomDashboard: React.FC<RoomDashboardProps> = ({
                         : 'text-[#73807B] dark:text-[#7E928A]'
                     }`}
                   >
-                    #{rank}
+                    {isUnranked ? '–' : `#${rank}`}
                   </span>
                   <PlayerAvatar name={player.name} avatar={player.avatar} size="md" />
                   <div className="min-w-0">
                     <div className="font-bold text-sm sm:text-base tracking-tight text-[#18201D] dark:text-[#F4F2EA] truncate">
                       {player.name}
                     </div>
-                    <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-[#57635E] dark:text-[#9EB0A8] font-mono tabular-nums mt-0.5">
-                      <span>
-                        {player.wins}
-                        {t.room.winShort}–{player.losses}
-                        {t.room.lossShort}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{player.winRate}%</span>
-                      {player.solidsWinRate !== null && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1">
-                            <SolidsBallIcon size={14} number={3} />
-                            <span>{player.solidsWinRate}%</span>
-                          </span>
-                        </>
-                      )}
-                      {player.stripesWinRate !== null && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="inline-flex items-center gap-1">
-                            <StripesBallIcon size={14} number={11} />
-                            <span>{player.stripesWinRate}%</span>
-                          </span>
-                        </>
-                      )}
-                    </div>
+                    {isUnranked ? (
+                      <div className="text-xs text-[#73807B] dark:text-[#7E928A] mt-0.5">
+                        {t.room.noMatchesYet}
+                      </div>
+                    ) : (
+                      <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-[#57635E] dark:text-[#9EB0A8] font-mono tabular-nums mt-0.5">
+                        <span>
+                          {player.wins}
+                          {t.room.winShort}–{player.losses}
+                          {t.room.lossShort}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{player.winRate}%</span>
+                        {player.solidsWinRate !== null && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <SolidsBallIcon size={14} number={3} />
+                              <span>{player.solidsWinRate}%</span>
+                            </span>
+                          </>
+                        )}
+                        {player.stripesWinRate !== null && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <StripesBallIcon size={14} number={11} />
+                              <span>{player.stripesWinRate}%</span>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="text-right font-mono tabular-nums">
-                    <div className="text-base font-bold text-[#18201D] dark:text-[#F4F2EA]">
-                      {player.elo}
+                  {isUnranked ? (
+                    <div className="text-right">
+                      <div className="font-mono tabular-nums text-base font-bold text-[#73807B] dark:text-[#7E928A]">
+                        –
+                      </div>
+                      <div className="text-xs font-medium text-[#73807B] dark:text-[#7E928A]">
+                        {t.room.unranked}
+                      </div>
                     </div>
-                    <div
-                      className={`text-xs font-medium ${
-                        player.eloDeltaNet > 0
-                          ? 'text-[#0F5A3F] dark:text-[#66C79F]'
-                          : player.eloDeltaNet < 0
-                          ? 'text-red-700 dark:text-red-400'
-                          : 'text-[#73807B] dark:text-[#7E928A]'
-                      }`}
-                    >
-                      {deltaText}
+                  ) : (
+                    <div className="text-right font-mono tabular-nums">
+                      <div className="text-base font-bold text-[#18201D] dark:text-[#F4F2EA]">
+                        {player.elo}
+                      </div>
+                      <div
+                        className={`text-xs font-medium ${
+                          player.eloDeltaNet > 0
+                            ? 'text-[#0F5A3F] dark:text-[#66C79F]'
+                            : player.eloDeltaNet < 0
+                            ? 'text-red-700 dark:text-red-400'
+                            : 'text-[#73807B] dark:text-[#7E928A]'
+                        }`}
+                      >
+                        {deltaText}
+                      </div>
                     </div>
-                  </div>
+                  )}
                   <ChevronRight className="w-4 h-4 text-[#8C9893] shrink-0" />
                 </div>
               </button>

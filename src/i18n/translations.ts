@@ -88,6 +88,8 @@ export interface TranslationDict {
     emptyHistoryTitle: string;
     emptyHistoryDesc: string;
     noMatchesInTimeframe: string;
+    noMatchesYet: string;
+    unranked: string;
     winShort: string;
     lossShort: string;
     ballsLeft: (n: number) => string;
@@ -320,6 +322,8 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       emptyHistoryTitle: 'Noch keine Spiele erfasst',
       emptyHistoryDesc: 'Starte das erste Rack mit einem Tipp auf „Spiel eintragen“.',
       noMatchesInTimeframe: 'Keine Spiele in diesem Zeitraum.',
+      noMatchesYet: 'Noch kein Spiel',
+      unranked: 'Unplatziert',
       winShort: 'S',
       lossShort: 'N',
       ballsLeft: (n) => (n === 1 ? '1 Kugel übrig' : `${n} Kugeln übrig`),
@@ -613,6 +617,8 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       emptyHistoryTitle: 'No matches logged yet',
       emptyHistoryDesc: 'Tap "Log match" to record your first rack.',
       noMatchesInTimeframe: 'No matches in this timeframe.',
+      noMatchesYet: 'No matches yet',
+      unranked: 'Unranked',
       winShort: 'W',
       lossShort: 'L',
       ballsLeft: (n) => (n === 1 ? '1 ball left' : `${n} balls left`),
