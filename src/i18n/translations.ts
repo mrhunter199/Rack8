@@ -55,6 +55,9 @@ export interface TranslationDict {
     errorWrongPin: string;
     errorGeneric: string;
     localModeNote: string;
+    localModeNotConfigured: string;
+    localModeAuthBlocked: string;
+    localModeAuthDisabled: string;
     highlightsTitle: string;
     highlights: Array<{ title: string; desc: string }>;
   };
@@ -263,6 +266,12 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       errorWrongPin: 'Die eingegebene PIN passt nicht zu diesem Raum.',
       errorGeneric: 'Aktion konnte nicht ausgeführt werden. Bitte erneut versuchen.',
       localModeNote: 'Läuft im lokalen Offline-Modus (LocalStorage).',
+      localModeNotConfigured:
+        'Kein Cloud-Sync aktiv: Firebase-Konfiguration fehlt in diesem Build (nur lokaler Speicher).',
+      localModeAuthBlocked:
+        'Cloud-Sync blockiert: Bitte Domain & API-Key-Einschränkung in Firebase / Google Cloud prüfen.',
+      localModeAuthDisabled:
+        'Cloud-Sync nicht aktiv: Anonymous Auth ist im Firebase-Projekt nicht aktiviert.',
       highlightsTitle: 'So funktioniert’s',
       highlights: [
         {
@@ -545,6 +554,12 @@ export const TRANSLATIONS: Record<Language, TranslationDict> = {
       errorWrongPin: 'The entered PIN does not match this room.',
       errorGeneric: 'Action failed. Please try again.',
       localModeNote: 'Running in local offline mode (LocalStorage).',
+      localModeNotConfigured:
+        'Cloud sync inactive: Firebase configuration is missing in this build (local storage only).',
+      localModeAuthBlocked:
+        'Cloud sync blocked: Please check authorized domains and API key restrictions in Firebase / Google Cloud.',
+      localModeAuthDisabled:
+        'Cloud sync inactive: Anonymous Auth is not enabled in the Firebase project.',
       highlightsTitle: 'How it works',
       highlights: [
         {

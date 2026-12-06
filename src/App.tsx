@@ -24,7 +24,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
 } from './utils/elo';
-import { ensureFirebaseReady } from './services/firebase';
+import { ensureFirebaseReady, type FirebaseFallbackReason } from './services/firebase';
 import {
   clearPinForRoom,
   createMatch,
@@ -78,6 +78,9 @@ export default function App() {
 
   const [bootReady, setBootReady] = useState(false);
   const [defaultBackend, setDefaultBackend] = useState<StorageBackend>('local');
+  const [fallbackReason, setFallbackReason] = useState<FirebaseFallbackReason | undefined>(
+    undefined
+  );
 
   // Active room state
   const [activeRoom, setActiveRoom] = useState<RoomInfo | null>(null);
@@ -188,6 +191,7 @@ export default function App() {
       const boot = await ensureFirebaseReady();
       if (cancelled) return;
       setDefaultBackend(boot.backend);
+      setFallbackReason(boot.fallbackReason);
 
       const params = new URLSearchParams(window.location.search);
       const rawRoom = params.get('room');
@@ -236,6 +240,22 @@ export default function App() {
       cancelled = true;
     };
   }, [enterRoom, updateUrlRoomParam]);
+
+  // Retry Firebase auth automatically if the app initially booted offline
+  useEffect(() => {
+    if (!bootReady || !isOnline || defaultBackend === 'firebase' || fallbackReason !== 'offline_no_auth') {
+      return;
+    }
+    let cancelled = false;
+    ensureFirebaseReady(true).then((boot) => {
+      if (cancelled) return;
+      setDefaultBackend(boot.backend);
+      setFallbackReason(boot.fallbackReason);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bootReady, isOnline, defaultBackend, fallbackReason]);
 
   // Subscribe to active room data (live Firestore onSnapshot or LocalStorage listener)
   useEffect(() => {
@@ -329,15 +349,19 @@ export default function App() {
   };
 
   const handleOpenRecent = async (recent: RecentRoom) => {
-    const found = await fetchRoom(recent.backend, recent.code);
+    const primaryBackend: StorageBackend =
+      defaultBackend === 'firebase' && recent.code !== 'BREAK-08' ? 'firebase' : recent.backend;
+    const found = await fetchRoom(primaryBackend, recent.code);
     if (found) {
       await enterRoom(found.room, found.resolvedBackend);
       return;
     }
-    const fallbackFound = await fetchRoom(defaultBackend, recent.code);
-    if (fallbackFound) {
-      await enterRoom(fallbackFound.room, fallbackFound.resolvedBackend);
-      return;
+    if (primaryBackend !== recent.backend) {
+      const secondaryFound = await fetchRoom(recent.backend, recent.code);
+      if (secondaryFound) {
+        await enterRoom(secondaryFound.room, secondaryFound.resolvedBackend);
+        return;
+      }
     }
     setUrlError(t.start.errorRoomNotFound);
   };
@@ -526,6 +550,7 @@ export default function App() {
             t={t}
             lang={lang}
             backend={defaultBackend}
+            fallbackReason={fallbackReason}
             recentRooms={recentRooms}
             globalStats={globalStats}
             onCreateRoom={handleCreateRoom}

@@ -499,9 +499,11 @@ export async function fetchRoom(
   try {
     const snap = await getDoc(doc(db, 'rooms', code));
     if (!snap.exists()) {
-      // Fallback check: maybe it's a local demo room like BREAK-08
-      const local = readLocalRoom(code);
-      if (local) return { room: local.room, resolvedBackend: 'local' };
+      // Only fall back to local storage for the built-in offline demo room
+      if (code === LOCAL_DEMO_ROOM_CODE) {
+        const local = readLocalRoom(code);
+        if (local) return { room: local.room, resolvedBackend: 'local' };
+      }
       return null;
     }
     const data = snap.data();

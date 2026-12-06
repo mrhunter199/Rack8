@@ -3,6 +3,7 @@ import { getAuth, signInAnonymously, type Auth, type User } from 'firebase/auth'
 import {
   doc,
   getDocFromServer,
+  getFirestore,
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
@@ -40,6 +41,39 @@ let app: FirebaseApp | null = null;
 let dbInstance: Firestore | null = null;
 let authInstance: Auth | null = null;
 
+function createResilientFirestore(firebaseApp: FirebaseApp, databaseId: string): Firestore {
+  // 1. Prefer multi-tab IndexedDB persistence for seamless offline sync across tabs
+  try {
+    return initializeFirestore(
+      firebaseApp,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      databaseId
+    );
+  } catch (multiTabErr) {
+    console.warn('Firestore multi-tab cache unavailable; trying single-tab cache.', multiTabErr);
+  }
+
+  // 2. Fallback for mobile PWAs / iOS standalone / restricted BroadcastChannel environments
+  try {
+    return initializeFirestore(
+      firebaseApp,
+      {
+        localCache: persistentLocalCache(),
+      },
+      databaseId
+    );
+  } catch (singleTabErr) {
+    console.warn('Firestore IndexedDB cache unavailable; falling back to memory cache.', singleTabErr);
+  }
+
+  // 3. Final fallback: in-memory Firestore client (still full live cloud sync)
+  return getFirestore(firebaseApp, databaseId);
+}
+
 if (isFirebaseConfigured) {
   try {
     app = initializeApp({
@@ -52,19 +86,10 @@ if (isFirebaseConfigured) {
       ...(firebaseConfig.measurementId ? { measurementId: firebaseConfig.measurementId } : {}),
     });
 
-    dbInstance = initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-      },
-      firebaseConfig.firestoreDatabaseId || '(default)'
-    );
-
+    dbInstance = createResilientFirestore(app, firebaseConfig.firestoreDatabaseId || '(default)');
     authInstance = getAuth(app);
   } catch (err) {
-    console.warn('Firebase initialization failed; falling back to local storage mode.', err);
+    console.error('Firebase initialization failed; falling back to local storage mode.', err);
     app = null;
     dbInstance = null;
     authInstance = null;
@@ -100,13 +125,20 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export type FirebaseFallbackReason =
+  | 'not_configured'
+  | 'anonymous_auth_disabled'
+  | 'auth_blocked'
+  | 'offline_no_auth';
+
 export interface FirebaseBootResult {
   backend: 'firebase' | 'local';
   user: User | null;
-  fallbackReason?: 'not_configured' | 'anonymous_auth_disabled' | 'offline_no_auth';
+  fallbackReason?: FirebaseFallbackReason;
 }
 
 let bootPromise: Promise<FirebaseBootResult> | null = null;
+let bootAttemptId = 0;
 
 async function testConnection(): Promise<void> {
   if (!db) return;
@@ -119,14 +151,43 @@ async function testConnection(): Promise<void> {
   }
 }
 
+function classifyAuthError(error: unknown): FirebaseFallbackReason {
+  const code = String((error as { code?: string })?.code || '');
+  const message = error instanceof Error ? error.message : String(error || '');
+  const combined = `${code} ${message}`.toLowerCase();
+
+  if (
+    code === 'auth/admin-restricted-operation' ||
+    code === 'auth/operation-not-allowed' ||
+    code === 'auth/configuration-not-found'
+  ) {
+    return 'anonymous_auth_disabled';
+  }
+
+  if (
+    code === 'auth/unauthorized-domain' ||
+    code === 'auth/api-key-not-valid' ||
+    code === 'auth/invalid-api-key' ||
+    code === 'auth/app-not-authorized' ||
+    combined.includes('referer') ||
+    combined.includes('requests-from-referer') ||
+    combined.includes('api_key_http_referrer_blocked')
+  ) {
+    return 'auth_blocked';
+  }
+
+  return 'offline_no_auth';
+}
+
 /**
  * Silently authenticates with Firebase Anonymous Auth in the background.
- * If Firebase is not configured or Anonymous Auth is not enabled on the project,
- * resolves gracefully to 'local' fallback mode so the app remains fully usable.
+ * If Firebase is not configured or Anonymous Auth fails, resolves gracefully
+ * to 'local' fallback mode with an explicit reason so callers can retry or inform the user.
  */
-export function ensureFirebaseReady(): Promise<FirebaseBootResult> {
-  if (bootPromise) return bootPromise;
+export function ensureFirebaseReady(forceRetry = false): Promise<FirebaseBootResult> {
+  if (bootPromise && !forceRetry) return bootPromise;
 
+  const attemptId = ++bootAttemptId;
   bootPromise = (async (): Promise<FirebaseBootResult> => {
     if (!isFirebaseConfigured || !db || !auth) {
       return { backend: 'local', user: null, fallbackReason: 'not_configured' };
@@ -151,7 +212,7 @@ export function ensureFirebaseReady(): Promise<FirebaseBootResult> {
           unsub();
           resolve(auth.currentUser);
         }
-      }, 1500);
+      }, 2000);
     });
 
     if (existingUser) {
@@ -162,15 +223,13 @@ export function ensureFirebaseReady(): Promise<FirebaseBootResult> {
       const cred = await signInAnonymously(auth);
       return { backend: 'firebase', user: cred.user };
     } catch (error: unknown) {
-      const code = (error as { code?: string })?.code || '';
-      if (
-        code === 'auth/admin-restricted-operation' ||
-        code === 'auth/operation-not-allowed' ||
-        code === 'auth/configuration-not-found'
-      ) {
-        return { backend: 'local', user: null, fallbackReason: 'anonymous_auth_disabled' };
+      const fallbackReason = classifyAuthError(error);
+      console.error('Firebase Anonymous Auth failed:', fallbackReason, error);
+      // Allow subsequent retries when transient network failure occurred
+      if (fallbackReason === 'offline_no_auth' && bootAttemptId === attemptId) {
+        bootPromise = null;
       }
-      return { backend: 'local', user: null, fallbackReason: 'offline_no_auth' };
+      return { backend: 'local', user: null, fallbackReason };
     }
   })();
 

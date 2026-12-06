@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { GlobalStats, Language, RecentRoom, StorageBackend } from '../types';
 import type { TranslationDict } from '../i18n/translations';
+import type { FirebaseFallbackReason } from '../services/firebase';
 import { isValidPin, isValidRoomCode, normalizeRoomCode } from '../utils/elo';
 import { EightBallIcon } from './BallBadge';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -20,6 +21,7 @@ interface StartScreenProps {
   t: TranslationDict;
   lang: Language;
   backend: StorageBackend;
+  fallbackReason?: FirebaseFallbackReason;
   recentRooms: RecentRoom[];
   globalStats: GlobalStats;
   onCreateRoom: (code: string, pin: string) => Promise<void>;
@@ -35,6 +37,7 @@ export const StartScreen: React.FC<StartScreenProps> = ({
   t,
   lang,
   backend,
+  fallbackReason,
   recentRooms,
   globalStats,
   onCreateRoom,
@@ -308,7 +311,13 @@ export const StartScreen: React.FC<StartScreenProps> = ({
 
           {backend === 'local' && (
             <p className="text-xs text-[#57635E] dark:text-[#9EB0A8] px-1">
-              {t.start.localModeNote}
+              {fallbackReason === 'not_configured'
+                ? t.start.localModeNotConfigured
+                : fallbackReason === 'auth_blocked'
+                  ? t.start.localModeAuthBlocked
+                  : fallbackReason === 'anonymous_auth_disabled'
+                    ? t.start.localModeAuthDisabled
+                    : t.start.localModeNote}
             </p>
           )}
         </section>
