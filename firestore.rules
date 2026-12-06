@@ -22,7 +22,11 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 64 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        !(id in ['__proto__', 'constructor', 'prototype']);
     }
 
     function isValidRoomCode(code) {
@@ -118,7 +122,7 @@ service cloud.firestore {
         (data.winnerBallType == 'solids' || data.winnerBallType == 'stripes') &&
         data.loserBallsLeft is int && data.loserBallsLeft >= 0 && data.loserBallsLeft <= 7 &&
         data.isEightBallFoul is bool &&
-        data.playedAt is int && data.playedAt > 0 &&
+        data.playedAt is int && data.playedAt > 0 && data.playedAt <= 4102444800000 &&
         data.isDeleted is bool &&
         isValidUid(data.createdByUid) &&
         data.createdAt is timestamp &&
@@ -216,17 +220,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/rooms/$(roomId)/secrets/config);
 
-      allow update: if isSignedIn() &&
-        isValidRoomCode(roomId) &&
-        isValidRoom(incoming()) &&
-        incoming().code == existing().code &&
-        incoming().ownerUid == existing().ownerUid &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
-        hasValidSessionPin(roomId);
-
-      allow delete: if false;
+      allow update, delete: if false;
 
       // --- Protected Subdocument: secrets/config (hidden room PIN) ---
       match /secrets/config {
@@ -294,7 +288,8 @@ service cloud.firestore {
 
         allow list: if isSignedIn() &&
           isValidRoomCode(roomId) &&
-          resource.data.roomId == roomId;
+          resource.data.roomId == roomId &&
+          request.query.limit <= 150;
 
         allow create: if isSignedIn() &&
           isValidRoomCode(roomId) &&
@@ -319,10 +314,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar', 'updatedAt']) &&
           hasValidSessionPin(roomId);
 
-        allow delete: if isSignedIn() &&
-          isValidRoomCode(roomId) &&
-          isValidId(playerId) &&
-          hasValidSessionPin(roomId);
+        allow delete: if false;
       }
 
       // --- Subcollection: matches (no PIN stored on public docs) ---
@@ -331,7 +323,8 @@ service cloud.firestore {
 
         allow list: if isSignedIn() &&
           isValidRoomCode(roomId) &&
-          resource.data.roomId == roomId;
+          resource.data.roomId == roomId &&
+          request.query.limit <= 500;
 
         allow create: if isSignedIn() &&
           isValidRoomCode(roomId) &&
@@ -372,10 +365,7 @@ service cloud.firestore {
             )
           );
 
-        allow delete: if isSignedIn() &&
-          isValidRoomCode(roomId) &&
-          isValidId(matchId) &&
-          hasValidSessionPin(roomId);
+        allow delete: if false;
       }
     }
   }
