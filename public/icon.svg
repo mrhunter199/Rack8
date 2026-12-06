@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rack8 8-Ball Icon">
+  <defs>
+    <radialGradient id="felt" cx="35%" cy="28%" r="75%">
+      <stop offset="0%" stop-color="#0D6E52" />
+      <stop offset="65%" stop-color="#074433" />
+      <stop offset="100%" stop-color="#04291F" />
+    </radialGradient>
+    <radialGradient id="ball" cx="34%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#383E42" />
+      <stop offset="35%" stop-color="#14181B" />
+      <stop offset="100%" stop-color="#07090A" />
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#felt)" />
+  <rect x="22" y="22" width="468" height="468" rx="94" fill="none" stroke="#10B981" stroke-opacity="0.28" stroke-width="6" />
+  <circle cx="256" cy="264" r="168" fill="#000000" fill-opacity="0.34" />
+  <circle cx="256" cy="256" r="166" fill="url(#ball)" />
+  <ellipse cx="204" cy="184" rx="44" ry="26" transform="rotate(-28 204 184)" fill="#FFFFFF" fill-opacity="0.16" />
+  <circle cx="256" cy="256" r="76" fill="#F8FAF9" />
+  <text x="256" y="287" text-anchor="middle" font-family="Plus Jakarta Sans, system-ui, -apple-system, sans-serif" font-weight="800" font-size="108" fill="#0F1715">8</text>
+</svg>

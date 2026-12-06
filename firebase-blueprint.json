@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Public metadata for a billiard tracking room identified by a room code. The write PIN is stored separately in secrets/config.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Normalized room code matching the document ID (uppercase letters, digits, hyphens).",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the anonymous user who created the room.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last room metadata update."
+        }
+      },
+      "required": ["code", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "RoomSecret": {
+      "title": "RoomSecret",
+      "description": "Write-once, unreadable secret subdocument holding the 4-digit room PIN for server-side Firestore rule verification.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "description": "4-digit numeric write PIN verified strictly server-side by security rules.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the room creator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the secret was created atomically with the room."
+        }
+      },
+      "required": ["roomId", "pin", "ownerUid", "createdAt"]
+    },
+    "RoomSession": {
+      "title": "RoomSession",
+      "description": "Per-UID verified PIN unlock token enabling PIN validation and authenticated hard deletions inside a room.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "pin": {
+          "type": "string",
+          "description": "4-digit PIN verified against rooms/{roomId}/secrets/config.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[0-9]{4}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the session was unlocked."
+        }
+      },
+      "required": ["uid", "roomId", "pin", "updatedAt"]
+    },
+    "Player": {
+      "title": "Player",
+      "description": "A player within a room with a stable playerId and optional emoji avatar.",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "description": "Stable unique player identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the player.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Optional emoji avatar (empty string when cleared, max 8 characters).",
+          "minLength": 0,
+          "maxLength": 8
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Auth UID of the client that created the player.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the player was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last player update."
+        }
+      },
+      "required": ["playerId", "roomId", "name", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "A recorded 8-ball pool match inside a room.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "description": "Stable unique match identifier matching the document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "winnerId": {
+          "type": "string",
+          "description": "Stable playerId of the match winner.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loserId": {
+          "type": "string",
+          "description": "Stable playerId of the match loser (must differ from winnerId).",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "winnerBallType": {
+          "type": "string",
+          "enum": ["solids", "stripes"],
+          "description": "Ball group played by the winner (solids 1-7 or stripes 9-15)."
+        },
+        "loserBallsLeft": {
+          "type": "integer",
+          "description": "Number of opponent object balls remaining on the table (0 to 7)."
+        },
+        "isEightBallFoul": {
+          "type": "boolean",
+          "description": "Whether the match ended via an opponent 8-ball foul."
+        },
+        "playedAt": {
+          "type": "integer",
+          "description": "Unix epoch timestamp in milliseconds when the match was played (editable)."
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft-delete marker allowing offline PIN-verified deletion."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Auth UID of the client that created the match.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the match record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last edit."
+        }
+      },
+      "required": [
+        "matchId",
+        "roomId",
+        "winnerId",
+        "loserId",
+        "winnerBallType",
+        "loserBallsLeft",
+        "isEightBallFoul",
+        "playedAt",
+        "isDeleted",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GlobalStats": {
+      "title": "GlobalStats",
+      "description": "Strictly aggregated worldwide match counters with zero room or player PII. Invariant: totalMatches == solidsWins + stripesWins.",
+      "type": "object",
+      "properties": {
+        "totalMatches": {
+          "type": "integer",
+          "description": "Total number of tracked matches across all Firestore rooms (non-negative)."
+        },
+        "solidsWins": {
+          "type": "integer",
+          "description": "Total number of tracked matches won by Solids (1-7)."
+        },
+        "stripesWins": {
+          "type": "integer",
+          "description": "Total number of tracked matches won by Stripes (9-15)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest atomic counter increment."
+        }
+      },
+      "required": ["totalMatches", "solidsWins", "stripesWins", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Public room metadata without PIN. Listing all rooms is forbidden; targeted get requires authentication."
+    },
+    "/rooms/{roomId}/secrets/config": {
+      "schema": { "$ref": "#/entities/RoomSecret" },
+      "description": "Protected secret subdocument storing the 4-digit room PIN. Unreadable, unmodifiable, and created atomically with the room."
+    },
+    "/rooms/{roomId}/sessions/{uid}": {
+      "schema": { "$ref": "#/entities/RoomSession" },
+      "description": "Private per-UID PIN unlock records validated against secrets/config."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/Player" },
+      "description": "Players belonging to a specific room with stable playerIds and optional emoji avatars."
+    },
+    "/rooms/{roomId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Recorded 8-ball matches belonging to a specific room."
+    },
+    "/stats/global": {
+      "schema": { "$ref": "#/entities/GlobalStats" },
+      "description": "Single aggregated worldwide counter updated atomically via increment() on real Firestore match mutations."
+    }
+  }
+}

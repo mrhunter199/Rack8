@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.DS_Store
+*.log
+
+# Environment & local configuration files (never commit to GitHub)
+.env
+.env.local
+.env.*.local
+.env.*
+*.local
+!.env.example
+firebase-applet-config.json

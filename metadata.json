@@ -1,0 +1,6 @@
+{
+  "name": "Rack8 — 8-Ball Pool Tracker",
+  "description": "Minimalist mobile-first 8-ball pool tracker PWA with Elo rankings, color winrates, offline Firestore sync, and PIN-protected rooms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

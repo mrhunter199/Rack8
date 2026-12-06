@@ -1,0 +1,382 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() >= 2 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidPin(pin) {
+      return pin is string && pin.size() == 4 && pin.matches('^[0-9]{4}$');
+    }
+
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128;
+    }
+
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function secretConfigExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/secrets/config);
+    }
+
+    function roomPinMatches(roomId, pin) {
+      return roomExists(roomId) &&
+        secretConfigExists(roomId) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)/secrets/config).data.pin == pin;
+    }
+
+    function hasValidSessionPin(roomId) {
+      return roomExists(roomId) &&
+        secretConfigExists(roomId) &&
+        exists(/databases/$(database)/documents/rooms/$(roomId)/sessions/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)/sessions/$(request.auth.uid)).data.pin ==
+          get(/databases/$(database)/documents/rooms/$(roomId)/secrets/config).data.pin;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidRoom(data) {
+      return data.keys().hasAll(['code', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        isValidRoomCode(data.code) &&
+        isValidUid(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomSecret(data) {
+      return data.keys().hasAll(['roomId', 'pin', 'ownerUid', 'createdAt']) &&
+        data.keys().hasOnly(['roomId', 'pin', 'ownerUid', 'createdAt']) &&
+        isValidRoomCode(data.roomId) &&
+        isValidPin(data.pin) &&
+        isValidUid(data.ownerUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSession(data) {
+      return data.keys().hasAll(['uid', 'roomId', 'pin', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'roomId', 'pin', 'updatedAt']) &&
+        isValidUid(data.uid) &&
+        isValidRoomCode(data.roomId) &&
+        isValidPin(data.pin) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlayer(data) {
+      return data.keys().hasAll(['playerId', 'roomId', 'name', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['playerId', 'roomId', 'name', 'avatar', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.playerId) &&
+        isValidRoomCode(data.roomId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 32 &&
+        (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 8)) &&
+        isValidUid(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll([
+          'matchId', 'roomId', 'winnerId', 'loserId', 'winnerBallType',
+          'loserBallsLeft', 'isEightBallFoul', 'playedAt', 'isDeleted',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'matchId', 'roomId', 'winnerId', 'loserId', 'winnerBallType',
+          'loserBallsLeft', 'isEightBallFoul', 'playedAt', 'isDeleted',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.matchId) &&
+        isValidRoomCode(data.roomId) &&
+        isValidId(data.winnerId) &&
+        isValidId(data.loserId) &&
+        data.winnerId != data.loserId &&
+        (data.winnerBallType == 'solids' || data.winnerBallType == 'stripes') &&
+        data.loserBallsLeft is int && data.loserBallsLeft >= 0 && data.loserBallsLeft <= 7 &&
+        data.isEightBallFoul is bool &&
+        data.playedAt is int && data.playedAt > 0 &&
+        data.isDeleted is bool &&
+        isValidUid(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalStats(data) {
+      return data.keys().hasAll(['totalMatches', 'solidsWins', 'stripesWins', 'updatedAt']) &&
+        data.keys().hasOnly(['totalMatches', 'solidsWins', 'stripesWins', 'updatedAt']) &&
+        data.totalMatches is int && data.totalMatches >= 0 &&
+        data.solidsWins is int && data.solidsWins >= 0 &&
+        data.stripesWins is int && data.stripesWins >= 0 &&
+        data.totalMatches == data.solidsWins + data.stripesWins &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: stats (strictly aggregated global counters, no PII) ---
+    match /stats/global {
+      // Signed-in clients (including anonymous) may read only the single aggregated document
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow delete: if false;
+
+      // Bootstrap on the very first real tracked match (+1 to exactly one ball group)
+      allow create: if isSignedIn() &&
+        isValidGlobalStats(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().totalMatches == 1 &&
+        (
+          (incoming().solidsWins == 1 && incoming().stripesWins == 0) ||
+          (incoming().solidsWins == 0 && incoming().stripesWins == 1)
+        );
+
+      // Strictly atomic +1 (create), -1 (delete), or 0-sum color flip (edit)
+      allow update: if isSignedIn() &&
+        isValidGlobalStats(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'totalMatches', 'solidsWins', 'stripesWins', 'updatedAt'
+        ]) && (
+          // Action: Match Created (+1 Solids)
+          (
+            incoming().totalMatches == existing().totalMatches + 1 &&
+            incoming().solidsWins == existing().solidsWins + 1 &&
+            incoming().stripesWins == existing().stripesWins
+          ) ||
+          // Action: Match Created (+1 Stripes)
+          (
+            incoming().totalMatches == existing().totalMatches + 1 &&
+            incoming().solidsWins == existing().solidsWins &&
+            incoming().stripesWins == existing().stripesWins + 1
+          ) ||
+          // Action: Match Deleted (-1 Solids)
+          (
+            incoming().totalMatches == existing().totalMatches - 1 &&
+            incoming().solidsWins == existing().solidsWins - 1 &&
+            incoming().stripesWins == existing().stripesWins
+          ) ||
+          // Action: Match Deleted (-1 Stripes)
+          (
+            incoming().totalMatches == existing().totalMatches - 1 &&
+            incoming().solidsWins == existing().solidsWins &&
+            incoming().stripesWins == existing().stripesWins - 1
+          ) ||
+          // Action: Match Edited (Color Flip Solids -> Stripes)
+          (
+            incoming().totalMatches == existing().totalMatches &&
+            incoming().solidsWins == existing().solidsWins - 1 &&
+            incoming().stripesWins == existing().stripesWins + 1
+          ) ||
+          // Action: Match Edited (Color Flip Stripes -> Solids)
+          (
+            incoming().totalMatches == existing().totalMatches &&
+            incoming().solidsWins == existing().solidsWins + 1 &&
+            incoming().stripesWins == existing().stripesWins - 1
+          )
+        );
+    }
+
+    // --- Collection: rooms (public metadata without PIN) ---
+    match /rooms/{roomId} {
+      // Explicitly forbid listing all rooms to prevent room enumeration
+      allow list: if false;
+
+      // Targeted room lookup allowed for authenticated (including anonymous) clients
+      allow get: if isSignedIn() && isValidRoomCode(roomId);
+
+      // Room creation must atomically create secrets/config in the same batch
+      allow create: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().code == roomId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/rooms/$(roomId)/secrets/config);
+
+      allow update: if isSignedIn() &&
+        isValidRoomCode(roomId) &&
+        isValidRoom(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+        hasValidSessionPin(roomId);
+
+      allow delete: if false;
+
+      // --- Protected Subdocument: secrets/config (hidden room PIN) ---
+      match /secrets/config {
+        // Strictly unreadable and immutable from clients
+        allow read, update, delete: if false;
+
+        // Write-once only during atomic batch creation of a brand-new room
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidRoomSecret(incoming()) &&
+          incoming().roomId == roomId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          !roomExists(roomId) &&
+          existsAfter(/databases/$(database)/documents/rooms/$(roomId)) &&
+          getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerUid == request.auth.uid;
+      }
+
+      // --- Subcollection: sessions (private per-UID PIN verification) ---
+      match /sessions/{uid} {
+        allow list: if false;
+
+        allow get: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidUid(uid) &&
+          request.auth.uid == uid;
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidUid(uid) &&
+          request.auth.uid == uid &&
+          isValidSession(incoming()) &&
+          incoming().uid == uid &&
+          incoming().roomId == roomId &&
+          incoming().updatedAt == request.time &&
+          (
+            roomPinMatches(roomId, incoming().pin) ||
+            (
+              !roomExists(roomId) &&
+              existsAfter(/databases/$(database)/documents/rooms/$(roomId)/secrets/config) &&
+              getAfter(/databases/$(database)/documents/rooms/$(roomId)/secrets/config).data.pin == incoming().pin
+            )
+          );
+
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidUid(uid) &&
+          request.auth.uid == uid &&
+          isValidSession(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().roomId == existing().roomId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['pin', 'updatedAt']) &&
+          roomPinMatches(roomId, incoming().pin);
+
+        allow delete: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidUid(uid) &&
+          request.auth.uid == uid;
+      }
+
+      // --- Subcollection: players (no PIN stored on public docs) ---
+      match /players/{playerId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(playerId);
+
+        allow list: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          resource.data.roomId == roomId;
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(playerId) &&
+          isValidPlayer(incoming()) &&
+          incoming().playerId == playerId &&
+          incoming().roomId == roomId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidSessionPin(roomId);
+
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(playerId) &&
+          isValidPlayer(incoming()) &&
+          incoming().playerId == existing().playerId &&
+          incoming().roomId == existing().roomId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'avatar', 'updatedAt']) &&
+          hasValidSessionPin(roomId);
+
+        allow delete: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(playerId) &&
+          hasValidSessionPin(roomId);
+      }
+
+      // --- Subcollection: matches (no PIN stored on public docs) ---
+      match /matches/{matchId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(matchId);
+
+        allow list: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          resource.data.roomId == roomId;
+
+        allow create: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(matchId) &&
+          isValidMatch(incoming()) &&
+          incoming().matchId == matchId &&
+          incoming().roomId == roomId &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().isDeleted == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidSessionPin(roomId);
+
+        allow update: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(matchId) &&
+          isValidMatch(incoming()) &&
+          incoming().matchId == existing().matchId &&
+          incoming().roomId == existing().roomId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasValidSessionPin(roomId) && (
+            // Action: Edit Match Details
+            (
+              existing().isDeleted == false &&
+              incoming().isDeleted == false &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'winnerId', 'loserId', 'winnerBallType', 'loserBallsLeft',
+                'isEightBallFoul', 'playedAt', 'updatedAt'
+              ])
+            ) ||
+            // Action: PIN-Verified Soft Delete
+            (
+              existing().isDeleted == false &&
+              incoming().isDeleted == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(matchId) &&
+          hasValidSessionPin(roomId);
+      }
+    }
+  }
+}
